@@ -1,0 +1,173 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum SubscriptionTier {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum Platform {
+  TWITTER
+  INSTAGRAM
+  FACEBOOK
+  LINKEDIN
+  TIKTOK
+  YOUTUBE
+}
+
+enum PostType {
+  TEXT
+  IMAGE
+  VIDEO
+  LINK
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  FAILED
+}
+
+enum ScheduledPostStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id              String           @id @default(auto()) @map("_id") @db.ObjectId
+  email           String           @unique
+  passwordHash    String
+  firstName       String?
+  lastName        String?
+  profilePictureUrl String?
+  subscriptionTier SubscriptionTier @default(FREE)
+  timezone        String           @default("UTC")
+  isActive        Boolean          @default(true)
+  emailVerified   Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  
+  // Relations
+  socialAccounts  SocialMediaAccount[]
+  posts           Post[]
+  media           Media[]
+  
+  @@map("users")
+}
+
+model SocialMediaAccount {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String    @db.ObjectId
+  platform        Platform
+  accountName     String
+  accountHandle   String
+  accessToken     String    // Should be encrypted in production
+  refreshToken    String?   // Should be encrypted in production
+  tokenExpiresAt  DateTime?
+  accountMetadata Json?
+  isActive        Boolean   @default(true)
+  connectedAt     DateTime  @default(now())
+  lastSyncAt      DateTime?
+  
+  // Relations
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduledPosts  ScheduledPost[]
+  
+  @@unique([userId, platform, accountHandle])
+  @@map("social_media_accounts")
+}
+
+model Post {
+  id                    String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId                String    @db.ObjectId
+  title                 String?
+  content               String
+  mediaUrls             String[]
+  postType              PostType  @default(TEXT)
+  status                PostStatus @default(DRAFT)
+  scheduledAt           DateTime?
+  publishedAt           DateTime?
+  platformSpecificData  Json?
+  engagementMetrics     Json?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  // Relations
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduledPosts        ScheduledPost[]
+  
+  @@map("posts")
+}
+
+model ScheduledPost {
+  id                String              @id @default(auto()) @map("_id") @db.ObjectId
+  postId            String              @db.ObjectId
+  platformAccountId String              @db.ObjectId
+  scheduledAt       DateTime
+  status            ScheduledPostStatus @default(PENDING)
+  platformPostId    String?
+  errorMessage      String?
+  retryCount        Int                 @default(0)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  
+  // Relations
+  post              Post                @relation(fields: [postId], references: [id], onDelete: Cascade)
+  platformAccount   SocialMediaAccount  @relation(fields: [platformAccountId], references: [id], onDelete: Cascade)
+  
+  @@unique([postId, platformAccountId])
+  @@map("scheduled_posts")
+}
+
+model Media {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  filename    String
+  originalName String
+  mimeType    String
+  size        Int
+  url         String
+  thumbnailUrl String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  
+  // Relations
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("media")
+}
+
+model Analytics {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  postId          String?  @db.ObjectId
+  platformAccountId String? @db.ObjectId
+  platform        Platform
+  metrics         Json
+  collectedAt     DateTime @default(now())
+  dateRange       Json?    // { from: Date, to: Date }
+  
+  @@map("analytics")
+}
+
+model RefreshToken {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  
+  @@map("refresh_tokens")
+}

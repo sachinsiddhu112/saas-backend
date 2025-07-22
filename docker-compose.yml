@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: social-media-mongo
+    ports:
+      - '27017:27017'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: social-media-platform
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - social-media-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: social-media-redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    networks:
+      - social-media-network
+
+  app:
+    build: .
+    container_name: social-media-app
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL: 'mongodb://admin:password@mongodb:27017/social-media-platform?authSource=admin'
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      NODE_ENV: production
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - social-media-network
+    volumes:
+      - .:/app
+      - /app/node_modules
+
+volumes:
+  mongodb_data:
+  redis_data:
+
+networks:
+  social-media-network:
+    driver: bridge
